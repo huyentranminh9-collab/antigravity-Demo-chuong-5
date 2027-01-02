@@ -28,16 +28,16 @@ test('Exercise 2: Open Example Domain homepage', async ({ page }) => {
   });
 });
 
-test('Exercise 3: Verify heading is visible', async ({ page }) => {
-  const heading = page.locator('h1');
+test('Exercise 3: Verify Learn more link is visible', async ({ page }) => {
+  const learnMoreLink = page.getByRole('link', { name: 'Learn more' });
 
   await parentStep('Open Example Domain website', async () => {
     await navigateTo(page, EXAMPLE_URL, 'Navigate to Example Domain');
   });
 
-  await parentStep('Verify main heading is visible', async () => {
-    await expectElementVisible(heading, 'Main heading (h1)');
-    await attachPassedScreenshot(page, 'Final Screenshot - Heading Visible');
+  await parentStep('Verify "Learn more" link is visible', async () => {
+    await expectElementVisible(learnMoreLink, '"Learn more" link');
+    await attachPassedScreenshot(page, 'Final Screenshot - Learn More Link Visible');
   });
 });
 
@@ -53,16 +53,16 @@ test.describe('Example Domain verification suite', () => {
     });
   });
 
-  test('Verify main heading visibility', async ({ page }) => {
-    const heading = page.locator('h1');
+  test('Verify Learn more link visibility', async ({ page }) => {
+    const learnMoreLink = page.getByRole('link', { name: 'Learn more' });
 
     await parentStep('Open Example Domain website', async () => {
       await navigateTo(page, EXAMPLE_URL, 'Navigate to Example Domain');
     });
 
-    await parentStep('Verify main heading is visible', async () => {
-      await expectElementVisible(heading, 'Main heading (h1)');
-      await attachPassedScreenshot(page, 'Final Screenshot - Heading Visible');
+    await parentStep('Verify "Learn more" link is visible', async () => {
+      await expectElementVisible(learnMoreLink, '"Learn more" link');
+      await attachPassedScreenshot(page, 'Final Screenshot - Learn More Link Visible');
     });
   });
 });
@@ -92,16 +92,16 @@ test.describe('Example website grouped step suite', () => {
     });
   });
 
-  test('Verify heading text with steps', async ({ page }) => {
-    const heading = page.locator('h1');
+  test('Verify Learn more link text with steps', async ({ page }) => {
+    const learnMoreLink = page.getByRole('link', { name: 'Learn more' });
 
     await parentStep('Step 1: Open Example Domain website', async () => {
       await navigateTo(page, EXAMPLE_URL, 'Navigate to Example Domain');
     });
 
-    await parentStep('Step 2: Verify heading text equals "Example Domain"', async () => {
-      await expectElementHasText(heading, 'Example Domain', 'Main heading (h1)');
-      await attachPassedScreenshot(page, 'Final Screenshot - Heading Text Verified');
+    await parentStep('Step 2: Verify link text equals "Learn more"', async () => {
+      await expectElementHasText(learnMoreLink, 'Learn more', '"Learn more" link');
+      await attachPassedScreenshot(page, 'Final Screenshot - Link Text Verified');
     });
   });
 });
