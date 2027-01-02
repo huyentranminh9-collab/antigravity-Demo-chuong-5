@@ -1,0 +1,155 @@
+name: Playwright Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      test_target:
+        description: 'Tests to run (all, exercises, chromium)'
+        required: false
+        default: 'chromium'
+        type: choice
+        options:
+          - all
+          - exercises
+          - chromium
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  test:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    outputs:
+      allure_ready: ${{ steps.generate_allure.outputs.report_ready }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: 'npm'
+
+      - name: Setup Java (required for Allure CLI)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies (includes allure-playwright & allure-commandline)
+        run: npm ci
+
+      - name: Ensure Allure packages are available and print versions
+        run: |
+          npm list allure-playwright allure-commandline --depth=0
+          node scripts/allure-cli.mjs --version
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Clean previous Allure results and reports
+        run: npm run allure:clean
+
+      - name: Run Playwright tests
+        id: run_tests
+        env:
+          TEST_ENV: ci
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test_target }}" = "exercises" ]; then
+            npm run test:exercises
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test_target }}" = "all" ]; then
+            npm test
+          else
+            npm run test:chromium
+          fi
+
+      - name: Generate Allure Report (standard + single-file HTML)
+        id: generate_allure
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d "allure-results" ] && [ -n "$(ls -A allure-results)" ]; then
+            npm run allure:generate
+            npm run allure:generate:single
+            echo "report_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No allure-results found. Skipping Allure report generation."
+            echo "report_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Playwright HTML Report artifact
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Allure Results artifact
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.generate_allure.outputs.report_ready == 'true' }}
+        with:
+          name: allure-results
+          path: allure-results/
+          retention-days: 30
+
+      - name: Upload Allure Report artifact (full site)
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.generate_allure.outputs.report_ready == 'true' }}
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 30
+
+      - name: Upload Allure Report artifact (single-file HTML)
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.generate_allure.outputs.report_ready == 'true' }}
+        with:
+          name: allure-report-single
+          path: allure-report-single/index.html
+          retention-days: 30
+
+      - name: Upload Allure Report artifact for GitHub Pages
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.generate_allure.outputs.report_ready == 'true' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report/
+
+      - name: Write test report summary
+        if: ${{ !cancelled() }}
+        run: |
+          echo "### Playwright & Allure Reports" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Test outcome**: \`${{ steps.run_tests.outcome }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Playwright HTML Report**: Artifact \`playwright-report\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Allure Report (single HTML file)**: Artifact \`allure-report-single\` (download & open \`index.html\` directly)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Allure Report (full site)**: Artifact \`allure-report\` (and deployed to GitHub Pages on push/manual runs)" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-allure-report:
+    needs: test
+    timeout-minutes: 10
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request' && needs.test.outputs.allure_ready == 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Allure Report to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish live Allure Report link
+        run: |
+          echo "### Live Allure Report" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open report directly: [${{ steps.deployment.outputs.page_url }}](${{ steps.deployment.outputs.page_url }})" >> "$GITHUB_STEP_SUMMARY"
